@@ -1,0 +1,12 @@
+# Personal data: followed chats, saved words, translations, Telegram sign-in
+data/
+*.session
+*.session-journal
+.env
+.env.*
+!.env.example
+
+node_modules/
+.venv/
+__pycache__/
+.DS_Store
