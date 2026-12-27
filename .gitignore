@@ -10,3 +10,10 @@ node_modules/
 .venv/
 __pycache__/
 .DS_Store
+
+# Swift
+.build/
+build/
+DerivedData/
+*.xcodeproj/
+xcuserdata/

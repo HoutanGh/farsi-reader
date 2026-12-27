@@ -1,0 +1,3 @@
+#!/bin/bash
+# Runs the farsi tool inside the installed app. See AGENTS.md.
+exec "$HOME/Applications/Farsi Reader.app/Contents/Helpers/farsi" "$@"
