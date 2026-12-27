@@ -9,8 +9,6 @@ struct ReaderStoreTests {
 
     init() throws { library = try Library() }
 
-    private func english(_ text: String) -> [ParagraphHelp] { [ParagraphHelp(id: 0, text: text)] }
-
     // MARK: Messages
 
     @Test func `pages through messages in order`() throws {
@@ -36,7 +34,7 @@ struct ReaderStoreTests {
 
     @Test func `unfollowing a chat removes everything saved from it`() throws {
         let message = try library.add("سلام", number: 1)
-        try store.addTranslation(for: message, kind: .english, paragraphs: english("Hi"), maker: .retry)
+        try store.addTranslation(for: message.paragraphs[0], in: message, kind: .english, text: "Hi", maker: .retry)
         try store.unfollow(library.group)
         #expect(try store.message(message.id) == nil)
         #expect(try store.corrections().isEmpty)
@@ -54,28 +52,74 @@ struct ReaderStoreTests {
 
     // MARK: Translations
 
-    @Test func `keeps every version and can go back`() throws {
-        let message = try library.add("سلام", number: 1)
-        let first = try store.addTranslation(for: message, kind: .english, paragraphs: english("Hi"), maker: .first)
+    @Test func `keeps every version of a paragraph and can go back`() throws {
+        let message = try library.add("سلام\nخوبی؟", number: 1)
+        let (hello, howAreYou) = (message.paragraphs[0], message.paragraphs[1])
+        let first = try store.addTranslation(for: hello, in: message, kind: .english, text: "Hi", maker: .first)
+        try store.addTranslation(for: howAreYou, in: message, kind: .english, text: "You OK?", maker: .first)
         try store.addTranslation(
-            for: message, kind: .english, paragraphs: english("Hello"), maker: .chat, explanation: "Politer")
-        #expect(try store.currentTranslation(of: message, kind: .english)?.paragraphs == english("Hello"))
-        #expect(try store.versions(of: message, kind: .english).count == 2)
+            for: hello, in: message, kind: .english, text: "Hello", maker: .chat, explanation: "Politer")
+        #expect(try store.currentTranslation(of: hello, in: message, kind: .english)?.text == "Hello")
+        #expect(try store.currentTranslation(of: howAreYou, in: message, kind: .english)?.text == "You OK?")
+        #expect(try store.versions(of: hello, in: message, kind: .english).map(\.text) == ["Hi", "Hello"])
         #expect(try store.corrections().map(\.explanation) == ["Politer"])
 
         try store.use(first)
-        #expect(try store.currentTranslation(of: message, kind: .english)?.id == first.id)
+        #expect(try store.currentTranslation(of: hello, in: message, kind: .english)?.id == first.id)
+        #expect(try store.currentTranslation(of: howAreYou, in: message, kind: .english)?.text == "You OK?")
         #expect(try store.corrections().isEmpty)
-        #expect(try store.currentTranslation(of: message, kind: .pinglish) == nil)
+        #expect(try store.currentTranslation(of: hello, in: message, kind: .pinglish) == nil)
     }
 
-    @Test func `an edited message needs a new translation`() throws {
-        let message = try library.add("سلام", number: 1)
-        try store.addTranslation(for: message, kind: .english, paragraphs: english("Hi"), maker: .first)
-        try store.updateText(chatID: library.group, number: 1, text: "خداحافظ", attachment: nil)
+    @Test func `an edit only loses the translations of paragraphs that changed`() throws {
+        let message = try library.add("سلام\nخوبی؟", number: 1)
+        for paragraph in message.paragraphs {
+            try store.addTranslation(for: paragraph, in: message, kind: .english, text: "Hi", maker: .first)
+        }
+        try store.updateText(chatID: library.group, number: 1, text: "تازه\nسلام\nخوبین؟", attachment: nil)
         let edited = try #require(try store.message(message.id))
-        #expect(try store.currentTranslation(of: edited, kind: .english) == nil)
-        #expect(try store.versions(of: edited, kind: .english).isEmpty)
+        let kept = try edited.paragraphs.map { try store.currentTranslation(of: $0, in: edited, kind: .english)?.text }
+        #expect(kept == [nil, "Hi", nil])
+    }
+
+    @Test func `splits translations saved for whole messages by the first version`() throws {
+        let file = library.folder.appending(path: "older.sqlite")
+        let older = try Database(at: file)
+        try older.script(
+            """
+            CREATE TABLE chats (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, position INTEGER NOT NULL,
+                link TEXT, comments INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE, number INTEGER NOT NULL, date REAL NOT NULL,
+                author INTEGER, author_name TEXT, is_bot INTEGER NOT NULL, reply_to INTEGER, text TEXT NOT NULL,
+                attachment TEXT, UNIQUE (chat, number));
+            CREATE TABLE translations (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+                source_text TEXT NOT NULL, paragraphs TEXT NOT NULL, maker TEXT NOT NULL, model TEXT, reader_note TEXT,
+                explanation TEXT, date REAL NOT NULL, is_current INTEGER NOT NULL);
+            CREATE INDEX translations_by_message ON translations (message, kind);
+            INSERT INTO chats VALUES (-1, 'Group', 'group', 1, NULL, 0);
+            INSERT INTO messages VALUES (5, -1, 1, 0, 7, 'A', 0, NULL, 'سلام\nok\nخوبی؟', NULL);
+            INSERT INTO translations VALUES (1, 5, 'english', 'سلام\nok\nخوبی؟',
+                '[{"id":0,"text":"Hi"},{"id":2,"text":"Good?"}]', 'first', 'm', NULL, NULL, 10, 0);
+            INSERT INTO translations VALUES (2, 5, 'english', 'سلام\nok\nخوبی؟',
+                '[{"id":0,"text":"Hi"},{"id":2,"text":"You OK?"}]', 'chat', NULL, NULL, 'Clearer', 20, 1);
+            INSERT INTO translations VALUES (3, 5, 'pinglish', 'سلام\nok\nخوبی؟',
+                '[{"id":0,"text":"salâm","readings":[{"text":"salâm","isUnsure":true}]}]', 'first', 'm', NULL, NULL, 30, 1);
+            """)
+        // Opening it twice makes sure the change is only made once.
+        _ = try ReaderStore(at: file)
+        let store = try ReaderStore(at: file)
+        let message = try #require(try store.message(5))
+        let last = message.paragraphs[2]
+        #expect(try store.versions(of: last, in: message, kind: .english).map(\.text) == ["Good?", "You OK?"])
+        let current = try store.currentTranslation(of: last, in: message, kind: .english)
+        #expect(current?.text == "You OK?")
+        #expect(current?.maker == .chat)
+        #expect(current?.explanation == "Clearer")
+        #expect(current?.date == Date(timeIntervalSince1970: 20))
+        let pinglish = try store.currentTranslation(of: message.paragraphs[0], in: message, kind: .pinglish)
+        #expect(pinglish?.readings == [Reading(text: "salâm", isUnsure: true)])
     }
 
     // MARK: Word notes
@@ -108,7 +152,7 @@ struct ReaderStoreTests {
         #expect(try store.wordNotes().count == 2)
     }
 
-    @Test func `passes on chat requests and the open message`() throws {
+    @Test func `passes on chat requests and the open paragraph`() throws {
         let tool = try library.openAgain()
         let link = ChatLink(text: "@somewhere", wantsComments: true)
         try tool.requestChat(link)
@@ -119,8 +163,9 @@ struct ReaderStoreTests {
         try store.removeRequest(request)
         #expect(try tool.chatRequests().isEmpty)
 
-        #expect(try tool.openMessageID() == nil)
-        try store.setOpenMessage(42)
-        #expect(try tool.openMessageID() == 42)
+        #expect(try tool.openPlace() == nil)
+        try store.setOpenPlace(messageID: 42, paragraph: 3)
+        let place = try #require(try tool.openPlace())
+        #expect(place == (messageID: 42, paragraph: 3))
     }
 }

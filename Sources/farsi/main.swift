@@ -12,11 +12,11 @@ let usage = """
       farsi recent [chat] [--count 20]        The newest saved messages, from all chats or one
       farsi search <Persian text>             Saved messages containing some text
 
-      farsi translate <number> <english|pinglish>            Make a translation if there isn't one
-      farsi retry <number> <english|pinglish> [note]         Ask a second model to look again
+      farsi translate <number> <english|pinglish> [paragraph]    Make whatever translations are missing
+      farsi retry <number> <english|pinglish> <paragraph> [note]  Ask a second model to look again
       farsi fix <number> english <paragraph> <text> --why <reason>
       farsi fix <number> pinglish <paragraph> <reading for each word, separated by spaces> --why <reason>
-      farsi use <number> <english|pinglish> <version>        Go back, or forward, to another version
+      farsi use <number> <english|pinglish> <paragraph> <version>  Go back, or forward, to another version
 
       farsi notes                             Words to treat specially from now on
       farsi remember <word> <note>            Add or change one
@@ -85,12 +85,21 @@ do {
         return message
     }
 
+    func nextParagraph(of message: Message) throws -> Paragraph {
+        let word = try next("paragraph number")
+        guard let paragraph = message.paragraphs.first(where: { String($0.id) == word }) else {
+            throw Failure(message: "Message \(message.id) has no paragraph \(word). They're numbered from 0.")
+        }
+        guard paragraph.hasPersian else { throw Failure(message: "Paragraph \(word) has no Persian in it.") }
+        return paragraph
+    }
+
     switch command {
     case "open":
-        guard let id = try store.openMessageID(), let message = try store.message(id) else {
+        guard let place = try store.openPlace(), let message = try store.message(place.messageID) else {
             throw Failure(message: "No message has been used in the app yet.")
         }
-        try report.show(message)
+        try report.show(message, lastUsed: place.paragraph)
     case "show":
         try report.show(nextMessage())
     case "recent":
@@ -102,26 +111,24 @@ do {
     case "translate":
         let message = try nextMessage()
         let kind = try nextKind()
-        if try store.currentTranslation(of: message, kind: kind) == nil {
-            _ = try await desk.translate(message, into: kind)
-        }
+        let wanted = arguments.isEmpty ? message.paragraphs.filter(\.hasPersian) : [try nextParagraph(of: message)]
+        let missing = try wanted.filter { try store.currentTranslation(of: $0, in: message, kind: kind) == nil }
+        if !missing.isEmpty { try await desk.translate(missing, of: message, into: kind) }
         try report.show(message)
     case "retry":
         let message = try nextMessage()
         let kind = try nextKind()
-        guard let current = try store.currentTranslation(of: message, kind: kind) else {
-            throw Failure(message: "This message has no \(kind.rawValue) yet. Use `farsi translate` first.")
+        let paragraph = try nextParagraph(of: message)
+        guard let current = try store.currentTranslation(of: paragraph, in: message, kind: kind) else {
+            throw Failure(message: "This paragraph has no \(kind.rawValue) yet. Use `farsi translate` first.")
         }
-        _ = try await desk.retry(current, of: message, readerNote: rest())
+        try await desk.retry(current, of: paragraph, in: message, readerNote: rest())
         try report.show(message)
     case "fix":
         let message = try nextMessage()
         let kind = try nextKind()
         let why = try option("--why")
-        let word = try next("paragraph number")
-        guard let paragraph = message.paragraphs.first(where: { String($0.id) == word }) else {
-            throw Failure(message: "Message \(message.id) has no paragraph \(word).")
-        }
+        let paragraph = try nextParagraph(of: message)
         let text = try rest() ?? next("the corrected text")
         guard let why else { throw Failure(message: "Say what was wrong with --why, so the reader can learn from it.") }
         try fix(paragraph, of: message, kind: kind, text: text, why: why, in: store)
@@ -129,8 +136,9 @@ do {
     case "use":
         let message = try nextMessage()
         let kind = try nextKind()
+        let paragraph = try nextParagraph(of: message)
         let word = try next("version number")
-        let versions = try store.versions(of: message, kind: kind)
+        let versions = try store.versions(of: paragraph, in: message, kind: kind)
         guard let number = Int(word), versions.indices.contains(number - 1) else {
             throw Failure(message: "There's no version \(word). There are \(versions.count).")
         }
@@ -183,12 +191,6 @@ func fix(
         }
         help = paragraph.pinglish(readings)
     }
-    var paragraphs = try store.currentTranslation(of: message, kind: kind)?.paragraphs ?? []
-    if paragraphs.isEmpty, message.paragraphs.count(where: \.hasPersian) > 1 {
-        throw Failure(message: "There's no \(kind.rawValue) to correct yet. Use `farsi translate` first.")
-    }
-    paragraphs.removeAll { $0.id == paragraph.id }
-    paragraphs.append(help)
-    paragraphs.sort { $0.id < $1.id }
-    try store.addTranslation(for: message, kind: kind, paragraphs: paragraphs, maker: .chat, explanation: why)
+    try store.addTranslation(
+        for: paragraph, in: message, kind: kind, text: help.text, readings: help.readings, maker: .chat, explanation: why)
 }

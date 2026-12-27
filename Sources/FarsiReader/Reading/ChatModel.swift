@@ -20,7 +20,8 @@ final class ChatModel: Identifiable {
     /// they only appear once Telegram has filled those in.
     @ObservationIgnored private var lowestNumber: Int64 = .max
 
-    private static let pageSize = 40
+    /// A channel's posts are long, and a whole page has to be laid out at once.
+    private var pageSize: Int { chat.kind == .channel ? 15 : 40 }
 
     init(chat: Chat, store: ReaderStore, source: any MessageSource, desk: TranslationDesk) {
         self.chat = chat
@@ -28,7 +29,7 @@ final class ChatModel: Identifiable {
         self.source = source
         self.desk = desk
         // What was saved last time shows at once, while Telegram is asked for anything newer.
-        if let saved = try? store.messages(chatID: chat.id, limit: Self.pageSize) {
+        if let saved = try? store.messages(chatID: chat.id, limit: pageSize) {
             lowestNumber = saved.first?.content.number ?? .max
             show(saved)
         }
@@ -46,7 +47,7 @@ final class ChatModel: Identifiable {
             // A few pages at most. After a long time away, older messages load on scrolling instead.
             for _ in 0..<5 where !isJoined {
                 let page = try await source.messages(
-                    in: chat, before: lowest == .max ? nil : lowest, count: Self.pageSize)
+                    in: chat, before: lowest == .max ? nil : lowest, count: pageSize)
                 try store.save(page.messages)
                 lowest = min(lowest, page.lowestNumber ?? lowest)
                 if page.reachesStart { reachesStart = true }
@@ -68,7 +69,7 @@ final class ChatModel: Identifiable {
             // Carries on past pages that are all bots, or nothing would appear to happen.
             let earlier = visibleCount(showingBots)
             for _ in 0..<5 where visibleCount(showingBots) < earlier + 10 && !reachesStart {
-                let page = try await source.messages(in: chat, before: lowestNumber, count: Self.pageSize)
+                let page = try await source.messages(in: chat, before: lowestNumber, count: pageSize)
                 try store.save(page.messages)
                 lowestNumber = min(lowestNumber, page.lowestNumber ?? lowestNumber)
                 reachesStart = page.reachesStart
@@ -82,7 +83,7 @@ final class ChatModel: Identifiable {
         } catch {
             // Without Telegram, older saved messages are better than none.
             problem = error.localizedDescription
-            if let saved = try? store.messages(chatID: chat.id, before: lowestNumber, limit: Self.pageSize),
+            if let saved = try? store.messages(chatID: chat.id, before: lowestNumber, limit: pageSize),
                 let first = saved.first
             {
                 lowestNumber = first.content.number

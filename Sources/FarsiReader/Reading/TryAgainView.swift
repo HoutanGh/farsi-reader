@@ -3,14 +3,15 @@ import SwiftUI
 
 /// Says what looks wrong, if the reader knows, and asks for a second opinion.
 struct TryAgainView: View {
-    let message: MessageModel
+    let paragraph: ParagraphModel
     let kinds: [HelpKind]
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     @State private var kind: HelpKind
     @State private var note = ""
 
-    init(message: MessageModel, kinds: [HelpKind]) {
-        self.message = message
+    init(paragraph: ParagraphModel, kinds: [HelpKind]) {
+        self.paragraph = paragraph
         self.kinds = kinds
         _kind = State(initialValue: kinds.last ?? .english)
     }
@@ -18,7 +19,7 @@ struct TryAgainView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What looks wrong?")
-                .font(.headline)
+                .font(theme.font(15, weight: .semibold))
             if kinds.count > 1 {
                 Picker("Check", selection: $kind) {
                     ForEach(kinds, id: \.self) { Text($0.title) }
@@ -29,8 +30,9 @@ struct TryAgainView: View {
             TextField("Optional, such as “I think ریپ means reply here”", text: $note, axis: .vertical)
                 .lineLimit(2...5)
                 .textFieldStyle(.roundedBorder)
-            Text("A second model looks again and explains what it finds. You can also ask Claude about message \(message.id) in a chat.")
-                .font(.callout)
+            Text("A second model looks again and explains what it finds. You can also ask Claude about message \(paragraph.message.id) in a chat.")
+                .font(theme.label)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
@@ -46,7 +48,7 @@ struct TryAgainView: View {
     }
 
     private func tryAgain() {
-        Task { await message.tryAgain(kind, note: note) }
+        Task { await paragraph.tryAgain(kind, note: note) }
         dismiss()
     }
 }

@@ -6,7 +6,7 @@ A Mac app for practising reading Persian with real Telegram messages. [design.md
 
 They may say "I think this might be wrong" without saying which message. Use the `farsi` tool, which reads the same saved library as the app:
 
-1. `scripts/farsi open` shows the message they last used in the app: the Persian, its Pinglish and English, earlier versions, and nearby messages. If that isn't the one, try `scripts/farsi search <Persian text>` or `scripts/farsi recent`.
+1. `scripts/farsi open` shows the message they last used in the app: each paragraph's Persian, Pinglish and English, earlier versions, and nearby messages. It marks the paragraph they last used. If that isn't the one, try `scripts/farsi search <Persian text>` or `scripts/farsi recent`.
 2. Work out for yourself what the message says. The reader may be right, wrong or partly right, so don't just agree. Tell them what you think and why, including what you're unsure of.
 3. If it needs correcting, use `scripts/farsi fix … --why "…"`. The open app shows it within a few seconds. Earlier versions are kept, and `scripts/farsi use` goes back to one.
 4. If a word is likely to be misread elsewhere, such as slang, an abbreviation or a name, use `scripts/farsi remember <word> <note>`. The note is sent with every later message containing that word. Keep it to the shortest part that carries the meaning.
@@ -31,8 +31,12 @@ They may say "I think this might be wrong" without saying which message. Use the
 ```bash
 swift test                        # All tests
 scripts/snapshot.sh <folder>      # A picture of the app with made-up messages
-scripts/build-app.sh --install    # Build and install in ~/Applications
+scripts/snapshot.sh <folder> FARSI_CHAT=1 FARSI_LAG=1    # How long the app freezes for when used
+scripts/build-app.sh --install    # Build, install in ~/Applications, and reopen the app if it was open
+swift scripts/make-icon.swift     # Redraw the app's icon
 ```
+
+Translations are saved for each paragraph, found by its text. If the way things are saved changes, add a step to `ReaderStore.upgrade` and a test that upgrades an older library, since the reader's own library is upgraded the first time the new version opens it.
 
 Set `FARSI_READER_HOME` to a new folder to run the app or tool on a separate library, without touching the reader's own or the keychain.
 

@@ -41,7 +41,7 @@ struct DemoSource: MessageSource {
             return IncomingMessage(
                 chatID: group.id, number: Int64(number), date: start + Double(number) * 900,
                 authorID: Int64(person + 1), authorName: people[person], isBot: person == 4,
-                replyTo: number % 10 == 3 ? Int64(number - 2) : nil, text: "\(text) \(number)",
+                replyTo: number % 10 == 3 ? Int64(number - 2) : nil, text: text,
                 attachment: number % 17 == 0 ? "Photo" : nil)
         }
     }()
@@ -54,7 +54,7 @@ struct DemoSource: MessageSource {
 
                 به گفتهٔ مدیر کتابخانه، بیش از چهل هزار جلد کتاب تازه به این مجموعه افزوده شده و سالن مطالعهٔ کودکان نیز دو برابر شده است. او از شهروندان خواست تا کتاب‌های قدیمی خود را به این مرکز اهدا کنند.
 
-                ورود برای همه آزاد است. شمارهٔ \(number)
+                ورود برای همه آزاد است. ساعت کار: ۸ تا ۲۰
                 """)
     }
 }

@@ -3,6 +3,7 @@ import TelegramSource
 
 /// Signing in, one step at a time. What's typed here goes to Telegram and nowhere else.
 struct LoginView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -48,7 +49,7 @@ struct LoginView: View {
                 .id("password")
             case .stuck(let reason):
                 Text("Telegram sign-in stopped")
-                    .font(.title2.bold())
+                    .font(theme.title)
                 Text(reason)
                     .foregroundStyle(.secondary)
                 ChangeAppIDButton(title: "Start Again")

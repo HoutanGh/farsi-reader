@@ -3,6 +3,7 @@ import TelegramSource
 
 /// One thing to type, and a button to send it.
 struct LoginStepView<Extra: View>: View {
+    @Environment(\.theme) private var theme
     let title: String
     let explanation: String
     let prompt: String
@@ -20,7 +21,7 @@ struct LoginStepView<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.title2.bold())
+                .font(theme.title)
             Text(explanation)
                 .foregroundStyle(.secondary)
         }

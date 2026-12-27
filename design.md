@@ -11,7 +11,7 @@ Parts marked *(later)* are planned but not built. Points marked *(proposed)* hav
 | Language | Often formal and literary | Casual, typed the way people speak |
 | Length | Up to several hundred words | Often under ten words |
 | Shown as | The whole message | A conversation, with who replied to whom |
-| Help shown under | Each paragraph | Each paragraph, usually just one |
+| Help given for | Each paragraph | Each paragraph, usually just one |
 | Most useful word help *(later)* | Meaning | Meaning and standard spelling |
 
 ## Getting messages
@@ -27,9 +27,10 @@ Keep importers separate from the reader. Each supplies the original Persian text
 ## Reading a message
 
 1. Show the whole message in large, right-to-left Persian. Preserve the original spelling and punctuation. The Persian on screen always comes from the message itself, never from the translation.
-2. **Pinglish** and **English** are separate buttons for the whole message. The help appears under each paragraph, so a long post stays easy to follow. Mark ezâfe with **-e** or **-ye**, and underline uncertain readings with dots.
-3. Hide all help again when the chat is reopened. Keep the Persian visible throughout.
-4. Tap a word *(later)* to see how it sounds in that sentence, along with:
+2. The window has two columns that start from the middle. The Persian is on the left and is read away from the middle. Its Pinglish and English are on the right, beside the paragraph they belong to.
+3. Every paragraph has its own **Pinglish** and **English** buttons, so the reader can check one part without seeing the rest. Right-clicking a message shows either for all of it. Mark ezâfe with **-e** or **-ye**, and underline uncertain readings with dots.
+4. Hide all help again when the chat is reopened. Keep the Persian visible throughout.
+5. Tap a word *(later)* to see how it sounds in that sentence, along with:
    - the word's meaning *(proposed)*
    - the everyday spoken form, when the word is written formally
    - the standard spelling, when the word is typed as it is spoken *(proposed)*
@@ -50,13 +51,23 @@ In a chat, tapping **مارو** shows *mâ-ro*, "us", and the standard spelling 
 
 - **Try Again** asks a stronger model, Claude Opus 5.6, to look afresh. The reader can say what they think is wrong. It decides on the evidence, so it may disagree, and it explains why in a sentence or two.
 - **Asking in a chat.** The reader can tell Claude "I think this might be wrong". The `farsi` tool shows Claude the message last used in the app, and lets it save a correction with its reason. The tool cannot reach Telegram.
-- Every version is kept, and the reader can go back to an earlier one.
+- Corrections belong to one paragraph. Every version is kept, and the reader can go back to an earlier one.
+- When a message is edited in Telegram, paragraphs that didn't change keep their translations.
 - **Word notes** stop a mistake from coming back. When a correction shows that a word is easily misread, such as ریپ for "reply", a short note is saved and sent with every later message containing that word.
 - **Corrected messages are the test set.** `farsi check` translates them all again without the notes, to show what a change of model or prompt would get wrong.
 
 ## Revision *(later)*
 
 Save each tapped word locally with its pronunciation and original sentence. Count repeat lookups. Let the reader revisit a sentence with hints hidden, mark a word as learnt and export the revision list as Markdown.
+
+## Look
+
+- The Persian comes first: it is the largest and darkest thing on screen, and the buttons stay pale until used.
+- The two columns are like facing pages of a bilingual book, in two shades that meet in the middle.
+- Pinglish is in italics, as books set transliteration, and in the theme's accent colour. English is upright and dark.
+- Persian is always in the system's Arabic font. English and Pinglish use the theme's font, which must come with macOS and have letters such as â.
+- Two themes, each with a light and a dark version: **Firoozeh** (turquoise and lapis, Avenir Next) and **Anâr** (pomegranate, Charter). All text has a contrast of at least 5.9 to 1.
+- It opens in light whatever the Mac uses. Settings changes the theme, and chooses light, dark or the same as the Mac.
 
 ## Where it runs
 
@@ -65,6 +76,8 @@ Save each tapped word locally with its pronunciation and original sentence. Coun
 - Keep three parts separate from the Mac windows: Telegram, translation and saved messages. An iPhone app could then reuse them and add only its own screens.
 - Build nothing else for the phone yet. Later, translations and saved words could sync through iCloud without a server.
 - Load recent messages first and older ones as the reader scrolls back. Save only what has been loaded.
+- A page is 40 messages in a group and 15 in a channel, whose posts are longer. All the messages loaded are laid out at once, so longer pages make opening a chat slower.
+- While the sidebar slides, the text keeps its width, and is wrapped again once it stops. Wrapping it at every step made the slide stutter.
 - The app and the `farsi` tool share one saved library, so a correction made with the tool appears in the open app.
 
 ## Translation
@@ -75,6 +88,7 @@ Claude Sonnet 5.6 supplies the Pinglish and English through the Claude Code alre
 - Ask for English and Pinglish separately, because Pinglish takes longer. Show each paragraph as it arrives.
 - Pinglish comes back as one reading for each word, in order, and the app matches them to the original text.
 - For a group message, also send the six before it, the four after it and the one it replies to. Short replies are often unclear alone. Channel posts go by themselves.
+- For one paragraph of a longer message, also send the whole message, so that the paragraph is understood in place.
 
 Tested on 20 real chat messages and one 242-word post:
 
@@ -101,8 +115,8 @@ Three of the misread chat messages were tried again with the messages around the
 
 - Sign in, then open one channel and one private group by name.
 - Refresh twice and check that each message appears once. Remove one chat and confirm the other still updates.
-- Open a long post and a short chat message, and check that Pinglish does not reveal English, or the other way round.
-- Scroll back through older messages and check that the text being read stays still.
+- Open a long post and a short chat message, and check that help for one paragraph does not reveal another, and that Pinglish does not reveal English.
+- Scroll back through older messages, then hide and show the sidebar, and check that the text being read stays in view.
 - Confirm that nothing in Telegram changed: no messages sent and none marked as read.
 - Reopen the reader and confirm saved translations are still there.
 - Confirm that Git lists no sign-in, messages or translations.

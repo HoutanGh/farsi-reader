@@ -1,19 +1,21 @@
 import ReaderCore
 import SwiftUI
 
-/// The Pinglish or English of one paragraph. Readings Claude isn't sure of have a dotted underline.
+/// The Pinglish or English of one paragraph. Pinglish is in italics, as books set transliteration. Readings Claude isn't sure of have a dotted underline.
 struct HelpText: View {
     let kind: HelpKind
     let help: ParagraphHelp
     let paragraph: Paragraph
     @Environment(\.persianTextSize) private var textSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text(styled)
-            .font(.system(size: textSize * 0.72))
-            .foregroundStyle(kind == .pinglish ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .font(theme.font(textSize * 0.77))
+            .italic(kind == .pinglish)
+            .foregroundStyle(kind == .pinglish ? theme.accent : theme.ink)
+            .lineSpacing(textSize * 0.18)
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("\(kind.title): \(help.text)")
             .help(isUnsure ? "Claude isn't sure how the underlined words are said" : "")
     }

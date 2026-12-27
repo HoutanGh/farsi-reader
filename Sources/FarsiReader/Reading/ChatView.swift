@@ -5,16 +5,32 @@ import SwiftUI
 struct ChatView: View {
     let chat: ChatModel
     @AppStorage(Preferences.showsBots) private var showsBots = false
+    @Environment(\.theme) private var theme
 
     @State private var isNearTop = false
     @State private var isAtBottom = true
     @State private var position = ScrollPosition()
+    @State private var slide = SteadyWidth.Slide()
+    @State private var places = RowPlaces()
     /// Whether the chat has finished opening at its newest message.
     @State private var hasOpened = false
 
     var body: some View {
         content
             .navigationTitle(chat.chat.title)
+            .toolbar(removing: .title)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Text(theme.label(chat.chat.title, size: 16, weight: .semibold))
+                        .foregroundStyle(theme.ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 6)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            // Narrower than this, a column has no room for its buttons.
+            .frame(minWidth: 600)
             .task { await chat.refresh() }
     }
 
@@ -26,10 +42,10 @@ struct ChatView: View {
             ScrollView {
                 // Not lazy: a lazy stack guesses the heights of messages it hasn't drawn, so the text jumps
                 // when older ones load above it.
-                VStack(alignment: .leading, spacing: 0) {
+                Column(places: places) {
                     ChatStart(chat: chat)
                     ForEach(rows) { row in
-                        VStack(spacing: 0) {
+                        Column(alignment: .center) {
                             if row.startsDay { DayHeading(date: row.message.message.content.date) }
                             MessageView(message: row.message, showsAuthor: row.showsAuthor)
                         }
@@ -40,11 +56,23 @@ struct ChatView: View {
                         #endif
                     }
                 }
-                .frame(maxWidth: 720)
+                .frame(maxWidth: 1160)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
+                .modifier(SteadyWidth(slide: $slide))
             }
+            .background {
+                HStack(spacing: 0) {
+                    theme.page
+                    theme.facingPage
+                }
+                .steady(slide)
+                // The two pages meet in the middle of the text, not of the window, which has a sidebar.
+                .ignoresSafeArea(edges: .vertical)
+            }
+            .background(theme.page)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             // At the bottom, new messages stay in view. Elsewhere, opening help pushes down what's below it.
@@ -56,6 +84,9 @@ struct ChatView: View {
                 // Older messages arriving above mustn't move what's being read.
                 if hasOpened, chat.isLoadingOlder, new.height > old.height {
                     position.scrollTo(y: old.offset + new.height - old.height)
+                } else if let place = places.newPlace(of: old.offset), hasOpened, !isAtBottom {
+                    // Nor must wrapping the text to a new width.
+                    position.scrollTo(y: place)
                 }
             }
             .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY < 800 } action: { isNearTop = $1 }

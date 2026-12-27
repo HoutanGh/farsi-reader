@@ -6,7 +6,7 @@ struct Report {
     let store: ReaderStore
 
     /// A message, what's around it, its Pinglish and English, and every correction so far.
-    func show(_ message: Message) throws {
+    func show(_ message: Message, lastUsed: Paragraph.ID? = nil) throws {
         let chat = try store.chats().first { $0.id == message.content.chatID }
         print("Message #\(message.id) in \(chat?.title ?? "an unknown chat"), \(time(message))")
         if let number = message.content.replyTo,
@@ -14,32 +14,11 @@ struct Report {
         {
             print("In reply to \(line(original))")
         }
-
-        let current = try HelpKind.allCases.map { ($0, try store.currentTranslation(of: message, kind: $0)) }
         for paragraph in message.paragraphs {
             print("\n[\(paragraph.id)] \(paragraph.text)")
-            for (kind, translation) in current {
-                guard let help = translation?.paragraphs.first(where: { $0.id == paragraph.id }) else { continue }
-                print("    \(kind.rawValue): \(marked(help, in: paragraph))")
-            }
-        }
-
-        for (kind, translation) in current {
-            guard let translation else {
-                print("\nNo \(kind.rawValue) yet.")
-                continue
-            }
-            let versions = try store.versions(of: message, kind: kind)
-            print("\nVersions of the \(kind.rawValue):")
-            for (offset, version) in versions.enumerated() {
-                let mark = version.id == translation.id ? "→" : " "
-                print("\(mark) \(offset + 1). \(maker(version)), \(version.date.formatted(date: .abbreviated, time: .shortened))")
-                if let note = version.readerNote { print("      Reader said: \(note)") }
-                if let explanation = version.explanation { print("      Explanation: \(explanation)") }
-                if version.id != translation.id {
-                    for help in version.paragraphs { print("      [\(help.id)] \(help.text)") }
-                }
-            }
+            if paragraph.id == lastUsed, message.paragraphs.count > 1 { print("    (last used in the app)") }
+            guard paragraph.hasPersian else { continue }
+            for kind in HelpKind.allCases { try show(kind, of: paragraph, in: message) }
         }
 
         let notes = try store.wordNotes(for: message.text)
@@ -52,6 +31,23 @@ struct Report {
             for other in before { print("  \(line(other))") }
             print("  #\(message.id) ← this one")
             for other in after { print("  \(line(other))") }
+        }
+    }
+
+    private func show(_ kind: HelpKind, of paragraph: Paragraph, in message: Message) throws {
+        guard let current = try store.currentTranslation(of: paragraph, in: message, kind: kind) else {
+            print("    \(kind.rawValue): none yet")
+            return
+        }
+        print("    \(kind.rawValue): \(marked(current))")
+        let versions = try store.versions(of: paragraph, in: message, kind: kind)
+        for (offset, version) in versions.enumerated() {
+            let mark = version.id == current.id ? "→" : " "
+            let date = version.date.formatted(date: .abbreviated, time: .shortened)
+            print("      \(mark) version \(offset + 1): \(maker(version)), \(date)")
+            if version.id != current.id { print("          \(version.text)") }
+            if let note = version.readerNote { print("          Reader said: \(note)") }
+            if let explanation = version.explanation { print("          Explanation: \(explanation)") }
         }
     }
 
@@ -90,14 +86,14 @@ struct Report {
         let corrections = try store.corrections()
         if corrections.isEmpty { print("Nothing has been corrected yet, so there's nothing to check.") }
         for correction in corrections {
-            guard let message = try store.message(correction.messageID) else { continue }
-            let fresh = try await desk.rehearse(message, into: correction.kind)
-            print("#\(message.id) \(correction.kind.rawValue): \(correction.explanation ?? "")")
-            for help in correction.paragraphs {
-                let new = fresh.first { $0.id == help.id }?.text ?? "(missing)"
-                print("  accepted: \(help.text)")
-                print(new == help.text ? "  now:      the same" : "  now:      \(new)")
-            }
+            // A message may have been edited since, leaving nothing to compare.
+            guard let message = try store.message(correction.messageID),
+                let paragraph = message.paragraphs.first(where: { $0.text == correction.sourceText })
+            else { continue }
+            let fresh = try await desk.rehearse(paragraph, of: message, into: correction.kind)?.text ?? "(missing)"
+            print("#\(message.id) [\(paragraph.id)] \(correction.kind.rawValue): \(correction.explanation ?? "")")
+            print("  accepted: \(correction.text)")
+            print(fresh == correction.text ? "  now:      the same" : "  now:      \(fresh)")
         }
     }
 
@@ -109,9 +105,9 @@ struct Report {
         return "#\(message.id) \(message.content.isBot ? "(bot) " : "")\(body.isEmpty ? message.content.attachment ?? "" : body)"
     }
 
-    private func marked(_ help: ParagraphHelp, in paragraph: Paragraph) -> String {
-        let unsure = help.readings?.filter(\.isUnsure).map(\.text) ?? []
-        return unsure.isEmpty ? help.text : "\(help.text)  (unsure of: \(unsure.joined(separator: ", ")))"
+    private func marked(_ translation: Translation) -> String {
+        let unsure = translation.readings?.filter(\.isUnsure).map(\.text) ?? []
+        return unsure.isEmpty ? translation.text : "\(translation.text)  (unsure of: \(unsure.joined(separator: ", ")))"
     }
 
     private func maker(_ version: Translation) -> String {

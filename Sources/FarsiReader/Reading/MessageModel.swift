@@ -2,26 +2,14 @@ import Foundation
 import Observation
 import ReaderCore
 
-/// One message on screen, with whatever help is open for it.
+/// One message on screen.
 @Observable
 final class MessageModel: Identifiable {
-    /// The Pinglish or English of a message.
-    struct Help: Equatable {
-        var isShown = false
-        var isWorking = false
-        var paragraphs: [Int: ParagraphHelp] = [:]
-        /// Every saved version, oldest first, and the one in use.
-        var versions: [Translation] = []
-        var current: Translation?
-        var problem: String?
-    }
-
     let id: Message.ID
     private(set) var message: Message
-    private(set) var paragraphs: [Paragraph]
+    private(set) var paragraphs: [ParagraphModel]
     /// The message this one replies to, if it has been saved.
     let original: Message?
-    private var help: [HelpKind: Help] = [:]
 
     @ObservationIgnored private let store: ReaderStore
     @ObservationIgnored private let desk: TranslationDesk
@@ -29,102 +17,62 @@ final class MessageModel: Identifiable {
     init(message: Message, store: ReaderStore, desk: TranslationDesk) {
         id = message.id
         self.message = message
-        paragraphs = message.paragraphs
+        paragraphs = message.paragraphs.map { ParagraphModel(paragraph: $0, of: message, store: store, desk: desk) }
         original = message.content.replyTo.flatMap { try? store.message(chatID: message.content.chatID, number: $0) }
         self.store = store
         self.desk = desk
     }
 
-    subscript(kind: HelpKind) -> Help {
-        get { help[kind, default: Help()] }
-        set { help[kind, default: Help()] = newValue }
-    }
-
-    var isShowingHelp: Bool { HelpKind.allCases.contains { self[$0].isShown } }
-
     /// Takes in an edit, or a correction made with the `farsi` tool.
     func update(_ message: Message) {
-        if self.message != message {
-            self.message = message
-            paragraphs = message.paragraphs
-        }
-        for kind in HelpKind.allCases where self[kind].isShown && !self[kind].isWorking { load(kind) }
-    }
-
-    func toggle(_ kind: HelpKind) async {
-        markOpen()
-        if self[kind].isShown {
-            self[kind].isShown = false
-        } else {
-            self[kind].isShown = true
-            await fill(kind)
-        }
-    }
-
-    /// Shows the saved version, or asks for a translation if there isn't one.
-    func fill(_ kind: HelpKind) async {
-        guard !self[kind].isWorking else { return }
-        load(kind)
-        guard self[kind].current == nil else { return }
-        await work(on: kind) {
-            // Paragraphs appear as they arrive, so a long post needn't be waited for.
-            _ = try await self.desk.translate(self.message, into: kind) { paragraph in
-                Task { @MainActor in self.receive(paragraph, for: kind) }
+        if self.message.text != message.text {
+            paragraphs = message.paragraphs.map { paragraph in
+                paragraphs.first { $0.paragraph.text == paragraph.text }?.moved(to: paragraph, of: message)
+                    ?? ParagraphModel(paragraph: paragraph, of: message, store: store, desk: desk)
             }
         }
+        if self.message != message { self.message = message }
+        for paragraph in paragraphs { paragraph.reload() }
     }
 
-    func tryAgain(_ kind: HelpKind, note: String) async {
-        guard let current = self[kind].current else { return }
-        markOpen()
-        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        await work(on: kind) {
-            _ = try await self.desk.retry(current, of: self.message, readerNote: note.isEmpty ? nil : note)
+    /// Whether every Persian paragraph has this kind of help open.
+    func isShowingAll(_ kind: HelpKind) -> Bool {
+        paragraphs.allSatisfy { !$0.paragraph.hasPersian || $0[kind].isShown }
+    }
+
+    /// Opens or closes help for the whole message. What's missing is asked for all at once.
+    func toggleAll(_ kind: HelpKind) async {
+        let persian = paragraphs.filter(\.paragraph.hasPersian)
+        if isShowingAll(kind) {
+            for paragraph in persian { paragraph[kind].isShown = false }
+            return
         }
-    }
-
-    func use(_ version: Translation) {
+        for paragraph in persian where !paragraph[kind].isWorking {
+            paragraph.load(kind)
+            paragraph[kind].isShown = true
+        }
+        let missing = persian.filter { $0[kind].current == nil && !$0[kind].isWorking }
+        guard !missing.isEmpty else { return }
+        for paragraph in missing {
+            paragraph[kind].isWorking = true
+            paragraph[kind].problem = nil
+        }
+        var problem: String?
         do {
-            try store.use(version)
-            load(version.kind)
+            // Paragraphs appear as they arrive, so a long post needn't be waited for.
+            try await desk.translate(missing.map(\.paragraph), of: message, into: kind) { help in
+                Task { @MainActor in
+                    guard let paragraph = missing.first(where: { $0.id == help.id }), paragraph[kind].isWorking else { return }
+                    paragraph[kind].text = help
+                }
+            }
         } catch {
-            self[version.kind].problem = error.localizedDescription
+            problem = error.localizedDescription
         }
-    }
-
-    private func work(on kind: HelpKind, _ ask: () async throws -> Void) async {
-        self[kind].isWorking = true
-        self[kind].problem = nil
-        do {
-            try await ask()
-            self[kind].isWorking = false
-            load(kind)
-        } catch {
-            self[kind].isWorking = false
-            self[kind].problem = error.localizedDescription
+        for paragraph in missing {
+            paragraph[kind].isWorking = false
+            paragraph.load(kind)
+            if paragraph[kind].current == nil { paragraph[kind].problem = problem }
         }
-    }
-
-    private func receive(_ paragraph: ParagraphHelp, for kind: HelpKind) {
-        // The finished version replaces these, so late ones are dropped.
-        guard self[kind].isWorking else { return }
-        self[kind].paragraphs[paragraph.id] = paragraph
-    }
-
-    private func load(_ kind: HelpKind) {
-        do {
-            var help = self[kind]
-            help.versions = try store.versions(of: message, kind: kind)
-            help.current = try store.currentTranslation(of: message, kind: kind)
-            help.paragraphs = Dictionary(uniqueKeysWithValues: (help.current?.paragraphs ?? []).map { ($0.id, $0) })
-            if help != self[kind] { self[kind] = help }
-        } catch {
-            self[kind].problem = error.localizedDescription
-        }
-    }
-
-    /// Lets the `farsi` tool find "the message I've got open".
-    private func markOpen() {
-        try? store.setOpenMessage(id)
     }
 }

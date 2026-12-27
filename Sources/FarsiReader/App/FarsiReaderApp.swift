@@ -5,13 +5,19 @@ struct FarsiReaderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(Preferences.textSize) private var textSize = Preferences.defaultTextSize
     @AppStorage(Preferences.showsBots) private var showsBots = false
+    @AppStorage(Preferences.theme) private var themeID = Theme.firoozeh.id
+    @AppStorage(Preferences.brightness) private var brightness = Brightness.light
 
     var body: some Scene {
         Window("Farsi Reader", id: "main") {
             RootView()
-                .environment(\.persianTextSize, textSize)
+                .environment(\.persianTextSize, shownTextSize)
+                .environment(\.theme, theme)
+                .font(theme.label)
+                .tint(theme.accent)
+                .onChange(of: shownBrightness, initial: true) { shownBrightness.apply() }
         }
-        .defaultSize(width: 980, height: 760)
+        .defaultSize(width: 1180, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Chat…", systemImage: "plus", action: AppModel.addChat)
@@ -29,6 +35,33 @@ struct FarsiReaderApp: App {
                 SignOutButton()
             }
         }
+
+        Settings {
+            SettingsView()
+                .font(theme.label)
+                .tint(theme.accent)
+        }
+    }
+
+    private var shownTextSize: Double {
+        #if DEBUG
+        if let size = ProcessInfo.processInfo.environment["FARSI_TEXT_SIZE"].flatMap(Double.init) { return size }
+        #endif
+        return textSize
+    }
+
+    private var shownBrightness: Brightness {
+        #if DEBUG
+        if let name = ProcessInfo.processInfo.environment["FARSI_APPEARANCE"].flatMap(Brightness.init) { return name }
+        #endif
+        return brightness
+    }
+
+    private var theme: Theme {
+        #if DEBUG
+        if let id = ProcessInfo.processInfo.environment["FARSI_THEME"] { return .named(id) }
+        #endif
+        return .named(themeID)
     }
 
     private func changeTextSize(by change: Double) {

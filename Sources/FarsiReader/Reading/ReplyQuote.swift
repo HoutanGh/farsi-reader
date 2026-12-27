@@ -5,20 +5,23 @@ import SwiftUI
 struct ReplyQuote: View {
     let original: Message
     @Environment(\.persianTextSize) private var textSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 1)
+                .fill(theme.accent)
                 .frame(width: 2)
-            Text(original.text.isEmpty ? original.content.attachment ?? "" : original.text)
+            Text(original.text.isEmpty ? theme.label(original.content.attachment ?? "") : quote)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .environment(\.layoutDirection, original.hasPersian ? .rightToLeft : .leftToRight)
-        .font(.system(size: textSize * 0.7))
-        .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("In reply to: \(original.text)")
+    }
+
+    private var quote: AttributedString {
+        original.hasPersian
+            ? theme.persian(original.text, size: textSize * 0.7) : theme.label(original.text, size: textSize * 0.65)
     }
 }

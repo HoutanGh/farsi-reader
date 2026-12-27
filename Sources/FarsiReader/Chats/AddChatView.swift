@@ -4,6 +4,7 @@ import TelegramSource
 
 /// Picks a chat from the reader's own, or finds one from a link.
 struct AddChatView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -15,7 +16,7 @@ struct AddChatView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add a Chat")
-                .font(.title2.bold())
+                .font(theme.title)
             TextField("Search your chats, or paste a Telegram link", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
@@ -31,7 +32,11 @@ struct AddChatView: View {
                 Button {
                     add(chat)
                 } label: {
-                    Label(chat.title, systemImage: chat.kind == .channel ? "megaphone" : "bubble.left.and.bubble.right")
+                    Label {
+                        Text(theme.label(chat.title))
+                    } icon: {
+                        Image(systemName: chat.kind == .channel ? "megaphone" : "bubble.left.and.bubble.right")
+                    }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
                 }

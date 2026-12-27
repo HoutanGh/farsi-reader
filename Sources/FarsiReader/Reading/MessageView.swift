@@ -1,50 +1,53 @@
 import ReaderCore
 import SwiftUI
 
-/// One message in Persian, with its Pinglish and English a click away.
+/// One message in Persian, with the Pinglish and English of each paragraph a click away.
 struct MessageView: View {
     let message: MessageModel
     let showsAuthor: Bool
     @Environment(\.persianTextSize) private var textSize
 
     var body: some View {
-        let content = message.message.content
-        let paragraphs = message.paragraphs
-        VStack(alignment: .leading, spacing: 6) {
-            if showsAuthor { MessageHeading(content: content) }
-            if let original = message.original { ReplyQuote(original: original) }
-            if let attachment = content.attachment {
-                Label(attachment, systemImage: "paperclip")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            // A short message shares its line with the buttons. Longer ones have them underneath.
-            if paragraphs.count == 1, let paragraph = paragraphs.first, paragraph.hasPersian {
-                SharedLineLayout {
-                    HelpButtons(message: message)
-                    PersianLine(paragraph: paragraph)
+        Column(spacing: textSize * 0.6) {
+            if hasHeading {
+                FacingRow {
+                    MessageHeading(message: message, showsAuthor: showsAuthor)
+                } help: {
+                    EmptyView()
                 }
-                ParagraphHelpView(paragraph: paragraph, message: message)
-            } else {
-                VStack(alignment: .leading, spacing: textSize * 0.55) {
-                    ForEach(paragraphs) { paragraph in
-                        VStack(alignment: .leading, spacing: 6) {
-                            PersianLine(paragraph: paragraph)
-                            ParagraphHelpView(paragraph: paragraph, message: message)
-                        }
+            }
+            ForEach(message.paragraphs) { paragraph in
+                FacingRow {
+                    PersianLine(paragraph: paragraph.paragraph)
+                } help: {
+                    if paragraph.paragraph.hasPersian { ParagraphHelpView(paragraph: paragraph) }
+                }
+            }
+        }
+        .padding(.top, textSize * spaceAbove)
+        .padding(.bottom, textSize * 0.3)
+        .contentShape(.rect)
+        .contextMenu {
+            if message.paragraphs.count(where: \.paragraph.hasPersian) > 1 {
+                ForEach(HelpKind.allCases, id: \.self) { kind in
+                    Button("\(message.isShowingAll(kind) ? "Hide" : "Show") All the \(kind.title)") {
+                        Task { await message.toggleAll(kind) }
                     }
                 }
-                if message.message.hasPersian { HelpButtons(message: message) }
+                Divider()
             }
-            HelpNotes(message: message)
-        }
-        .padding(.top, showsAuthor ? 16 : 6)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu {
             Button("Copy Persian", action: copyText)
             Button("Copy Message Number (\(message.id))", action: copyNumber)
         }
+    }
+
+    /// Least between messages by the same person, and most between a channel's posts.
+    private var spaceAbove: Double {
+        message.message.content.authorID == nil ? 1.8 : showsAuthor ? 1 : 0.3
+    }
+
+    private var hasHeading: Bool {
+        showsAuthor || message.original != nil || message.message.content.attachment != nil
     }
 
     private func copyText() { copy(message.message.text) }

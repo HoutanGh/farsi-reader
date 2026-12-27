@@ -5,13 +5,17 @@ import SwiftUI
 struct PersianLine: View {
     let paragraph: Paragraph
     @Environment(\.persianTextSize) private var textSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(paragraph.text)
-            .font(.system(size: paragraph.hasPersian ? textSize : textSize * 0.75))
-            .lineSpacing(textSize * 0.3)
+        let text = paragraph.text
+        Text(
+            paragraph.hasPersian
+                ? theme.persian(text, size: textSize) : theme.label(text, size: textSize * 0.77)
+        )
+            .foregroundStyle(theme.ink)
+            .lineSpacing(paragraph.hasPersian ? textSize * 0.32 : textSize * 0.15)
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, paragraph.hasPersian ? .rightToLeft : .leftToRight)
     }
 }

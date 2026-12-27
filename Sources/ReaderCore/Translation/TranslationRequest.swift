@@ -1,6 +1,6 @@
 import Foundation
 
-/// Everything a translator needs to know about one message.
+/// Everything a translator needs to know about one message, or part of it.
 public struct TranslationRequest: Sendable {
     /// Another message in the same chat, to make sense of this one.
     public struct Neighbour: Sendable {
@@ -21,7 +21,10 @@ public struct TranslationRequest: Sendable {
     }
 
     public var kind: HelpKind
+    /// What to translate.
     public var paragraphs: [Paragraph]
+    /// The whole message, when only part of it is to be translated.
+    public var wholeMessage: String?
     public var speaker: String?
     public var before: [Neighbour] = []
     public var after: [Neighbour] = []

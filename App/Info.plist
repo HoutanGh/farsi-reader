@@ -8,6 +8,8 @@
 	<string>Farsi Reader</string>
 	<key>CFBundleExecutable</key>
 	<string>FarsiReader</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.houtangh.FarsiReader</string>
 	<key>CFBundleInfoDictionaryVersion</key>

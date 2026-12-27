@@ -3,6 +3,7 @@ import TelegramSource
 
 /// Asks for the free ID that lets this copy of the app talk to Telegram.
 struct AppIDStep: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     @State private var id = ""
     @State private var hash = ""
@@ -13,7 +14,7 @@ struct AppIDStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Connect to Telegram")
-                .font(.title2.bold())
+                .font(theme.title)
             Text("Telegram gives each app its own free ID. You only need to do this once.")
                 .foregroundStyle(.secondary)
         }
@@ -34,7 +35,7 @@ struct AppIDStep: View {
                     .foregroundStyle(.red)
             }
             Text("Both are kept in this Mac's keychain.")
-                .font(.callout)
+                .font(theme.label)
                 .foregroundStyle(.secondary)
         }
         .textFieldStyle(.roundedBorder)

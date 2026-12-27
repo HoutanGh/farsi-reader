@@ -8,7 +8,8 @@ public final class ReaderStore: Sendable {
     public init(at url: URL = AppFolder.library) throws {
         try AppFolder.create(url.deletingLastPathComponent())
         let opened = try Database(at: url)
-        try opened.script(Self.schema)
+        try Self.upgrade(opened)
+        try opened.script(Self.schema + Self.translationSchema)
         database = Mutex(opened)
     }
 
@@ -22,17 +23,21 @@ public final class ReaderStore: Sendable {
             number INTEGER NOT NULL, date REAL NOT NULL, author INTEGER, author_name TEXT,
             is_bot INTEGER NOT NULL, reply_to INTEGER, text TEXT NOT NULL, attachment TEXT,
             UNIQUE (chat, number));
-        CREATE TABLE IF NOT EXISTS translations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-            kind TEXT NOT NULL, source_text TEXT NOT NULL, paragraphs TEXT NOT NULL, maker TEXT NOT NULL,
-            model TEXT, reader_note TEXT, explanation TEXT, date REAL NOT NULL, is_current INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS translations_by_message ON translations (message, kind);
         CREATE TABLE IF NOT EXISTS word_notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE, word TEXT NOT NULL, note TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS chat_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT NOT NULL, comments INTEGER NOT NULL, problem TEXT);
         CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+        """
+
+    private static let translationSchema = """
+        CREATE TABLE IF NOT EXISTS translations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL, source_text TEXT NOT NULL, text TEXT NOT NULL, readings TEXT, maker TEXT NOT NULL,
+            model TEXT, reader_note TEXT, explanation TEXT, date REAL NOT NULL, is_current INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS translations_by_message ON translations (message, kind);
         """
 
     /// Changes whenever another program, such as the `farsi` tool, saves something.
@@ -182,16 +187,16 @@ extension ReaderStore {
 
 extension ReaderStore {
     private static let translationColumns =
-        "id, message, kind, source_text, paragraphs, maker, model, reader_note, explanation, date"
+        "id, message, kind, source_text, text, readings, maker, model, reader_note, explanation, date"
 
     private static func translation(_ row: Database.Row) throws -> Translation {
         Translation(
             id: row.integer(0), messageID: row.integer(1), kind: HelpKind(rawValue: row.text(2)) ?? .english,
-            sourceText: row.text(3),
-            paragraphs: try JSONDecoder().decode([ParagraphHelp].self, from: Data(row.text(4).utf8)),
-            maker: Translation.Maker(rawValue: row.text(5)) ?? .first, model: row.optionalText(6),
-            readerNote: row.optionalText(7), explanation: row.optionalText(8),
-            date: Date(timeIntervalSince1970: row.real(9)))
+            sourceText: row.text(3), text: row.text(4),
+            readings: try row.optionalText(5).map { try JSONDecoder().decode([Reading].self, from: Data($0.utf8)) },
+            maker: Translation.Maker(rawValue: row.text(6)) ?? .first, model: row.optionalText(7),
+            readerNote: row.optionalText(8), explanation: row.optionalText(9),
+            date: Date(timeIntervalSince1970: row.real(10)))
     }
 
     private func translations(_ rest: String, _ values: [Database.Value]) throws -> [Translation] {
@@ -200,19 +205,21 @@ extension ReaderStore {
         }
     }
 
-    /// The version being shown, unless the message has been edited since.
-    public func currentTranslation(of message: Message, kind: HelpKind) throws -> Translation? {
+    /// The version being shown for a paragraph.
+    public func currentTranslation(
+        of paragraph: Paragraph, in message: Message, kind: HelpKind
+    ) throws -> Translation? {
         try translations(
-            "WHERE message = ? AND kind = ? AND is_current = 1 AND source_text = ?",
-            [.integer(message.id), .text(kind.rawValue), .text(message.text)]
+            "WHERE message = ? AND kind = ? AND source_text = ? AND is_current = 1",
+            [.integer(message.id), .text(kind.rawValue), .text(paragraph.text)]
         ).first
     }
 
-    /// Every version made for the message as it now reads, oldest first.
-    public func versions(of message: Message, kind: HelpKind) throws -> [Translation] {
+    /// Every version made for a paragraph, oldest first.
+    public func versions(of paragraph: Paragraph, in message: Message, kind: HelpKind) throws -> [Translation] {
         try translations(
             "WHERE message = ? AND kind = ? AND source_text = ? ORDER BY id",
-            [.integer(message.id), .text(kind.rawValue), .text(message.text)])
+            [.integer(message.id), .text(kind.rawValue), .text(paragraph.text)])
     }
 
     /// The version now in use for everything that has been corrected.
@@ -223,40 +230,96 @@ extension ReaderStore {
     /// Saves a new version and shows it in place of the earlier one, which is kept.
     @discardableResult
     public func addTranslation(
-        for message: Message, kind: HelpKind, paragraphs: [ParagraphHelp], maker: Translation.Maker,
-        model: String? = nil, readerNote: String? = nil, explanation: String? = nil
+        for paragraph: Paragraph, in message: Message, kind: HelpKind, text: String, readings: [Reading]? = nil,
+        maker: Translation.Maker, model: String? = nil, readerNote: String? = nil, explanation: String? = nil
     ) throws -> Translation {
-        let json = String(decoding: try JSONEncoder().encode(paragraphs), as: UTF8.self)
-        let date = Date.now
-        let id = try database.withLock { database in
-            try database.transaction {
+        var made = Translation(
+            id: 0, messageID: message.id, kind: kind, sourceText: paragraph.text, text: text, readings: readings,
+            maker: maker, model: model, readerNote: readerNote, explanation: explanation, date: .now)
+        try database.withLock { database in
+            made.id = try database.transaction {
                 try database.run(
-                    "UPDATE translations SET is_current = 0 WHERE message = ? AND kind = ?",
-                    [.integer(message.id), .text(kind.rawValue)])
-                try database.run(
-                    """
-                    INSERT INTO translations (message, kind, source_text, paragraphs, maker, model,
-                        reader_note, explanation, date, is_current) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-                    """,
-                    [
-                        .integer(message.id), .text(kind.rawValue), .text(message.text), .text(json),
-                        .text(maker.rawValue), .optional(model), .optional(readerNote), .optional(explanation),
-                        .real(date.timeIntervalSince1970),
-                    ])
-                return database.lastInsertedID
+                    "UPDATE translations SET is_current = 0 WHERE message = ? AND kind = ? AND source_text = ?",
+                    [.integer(message.id), .text(kind.rawValue), .text(paragraph.text)])
+                return try Self.insert(made, isCurrent: true, into: database)
             }
         }
-        return Translation(
-            id: id, messageID: message.id, kind: kind, sourceText: message.text, paragraphs: paragraphs, maker: maker,
-            model: model, readerNote: readerNote, explanation: explanation, date: date)
+        return made
+    }
+
+    private static func insert(
+        _ translation: Translation, isCurrent: Bool, into database: Database
+    ) throws -> Int64 {
+        let readings = try translation.readings.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
+        try database.run(
+            """
+            INSERT INTO translations (message, kind, source_text, text, readings, maker, model,
+                reader_note, explanation, date, is_current) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                .integer(translation.messageID), .text(translation.kind.rawValue), .text(translation.sourceText),
+                .text(translation.text), .optional(readings), .text(translation.maker.rawValue),
+                .optional(translation.model), .optional(translation.readerNote), .optional(translation.explanation),
+                .real(translation.date.timeIntervalSince1970), .integer(isCurrent ? 1 : 0),
+            ])
+        return database.lastInsertedID
     }
 
     /// Goes back, or forward, to another saved version.
     public func use(_ translation: Translation) throws {
         try database.withLock {
             _ = try $0.run(
-                "UPDATE translations SET is_current = (id = ?) WHERE message = ? AND kind = ?",
-                [.integer(translation.id), .integer(translation.messageID), .text(translation.kind.rawValue)])
+                "UPDATE translations SET is_current = (id = ?) WHERE message = ? AND kind = ? AND source_text = ?",
+                [
+                    .integer(translation.id), .integer(translation.messageID), .text(translation.kind.rawValue),
+                    .text(translation.sourceText),
+                ])
+        }
+    }
+}
+
+// MARK: - Bringing older libraries up to date
+
+extension ReaderStore {
+    /// Version 0 saved one translation for a whole message. Version 1 saves one for each paragraph.
+    private static func upgrade(_ database: Database) throws {
+        try database.transaction {
+            guard try database.query("PRAGMA user_version", [], { $0.integer(0) }).first == 0 else { return }
+            let columns = try database.query("SELECT name FROM pragma_table_info('translations')") { $0.text(0) }
+            if columns.contains("paragraphs") {
+                try database.run("ALTER TABLE translations RENAME TO message_translations")
+                try database.run("DROP INDEX translations_by_message")
+                try database.script(translationSchema)
+                try splitIntoParagraphs(database)
+                try database.run("DROP TABLE message_translations")
+            }
+            try database.run("PRAGMA user_version = 1")
+        }
+    }
+
+    private static func splitIntoParagraphs(_ database: Database) throws {
+        let rows = try database.query(
+            """
+            SELECT message, kind, source_text, paragraphs, maker, model, reader_note, explanation, date, is_current
+            FROM message_translations ORDER BY id
+            """
+        ) { row in
+            let paragraphs = Paragraph.split(row.text(2))
+            let help = try JSONDecoder().decode([ParagraphHelp].self, from: Data(row.text(3).utf8))
+            let split = help.compactMap { help in
+                paragraphs.first { $0.id == help.id }.map { paragraph in
+                    Translation(
+                        id: 0, messageID: row.integer(0), kind: HelpKind(rawValue: row.text(1)) ?? .english,
+                        sourceText: paragraph.text, text: help.text, readings: help.readings,
+                        maker: Translation.Maker(rawValue: row.text(4)) ?? .first, model: row.optionalText(5),
+                        readerNote: row.optionalText(6), explanation: row.optionalText(7),
+                        date: Date(timeIntervalSince1970: row.real(8)))
+                }
+            }
+            return (split, isCurrent: row.integer(9) != 0)
+        }
+        for (translations, isCurrent) in rows {
+            for translation in translations { _ = try insert(translation, isCurrent: isCurrent, into: database) }
         }
     }
 }
@@ -308,16 +371,20 @@ extension ReaderStore {
 // MARK: - Between the app and the `farsi` tool
 
 extension ReaderStore {
-    /// The message the reader last used in the app.
-    public func openMessageID() throws -> Int64? {
-        try database.withLock {
-            try $0.query("SELECT value FROM state WHERE key = 'open_message'") { Int64($0.text(0)) }.first ?? nil
+    /// The paragraph the reader last used in the app.
+    public func openPlace() throws -> (messageID: Int64, paragraph: Paragraph.ID)? {
+        let place = try database.withLock {
+            try $0.query("SELECT value FROM state WHERE key = 'open_message'") { $0.text(0) }.first
         }
+        let parts = (place ?? "").split(separator: ":").compactMap { Int64($0) }
+        return parts.first.map { ($0, Int(parts.dropFirst().first ?? 0)) }
     }
 
-    public func setOpenMessage(_ id: Int64) throws {
+    public func setOpenPlace(messageID: Int64, paragraph: Paragraph.ID) throws {
         try database.withLock {
-            _ = try $0.run("INSERT OR REPLACE INTO state (key, value) VALUES ('open_message', ?)", [.text(String(id))])
+            _ = try $0.run(
+                "INSERT OR REPLACE INTO state (key, value) VALUES ('open_message', ?)",
+                [.text("\(messageID):\(paragraph)")])
         }
     }
 

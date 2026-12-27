@@ -1,13 +1,13 @@
 import ReaderCore
 import SwiftUI
 
-/// Shows or hides the Pinglish or English of a message.
+/// Shows or hides the Pinglish or English of a paragraph.
 struct HelpButton: View {
     let kind: HelpKind
-    let message: MessageModel
+    let paragraph: ParagraphModel
 
     var body: some View {
-        let help = message[kind]
+        let help = paragraph[kind]
         Button(action: toggle) {
             HStack(spacing: 5) {
                 Text(kind.title)
@@ -17,13 +17,12 @@ struct HelpButton: View {
                 }
             }
         }
-        .buttonStyle(.bordered)
-        .tint(help.isShown ? .accentColor : nil)
+        .buttonStyle(QuietButtonStyle(isOn: help.isShown))
         .accessibilityLabel(help.isShown ? "Hide \(kind.title)" : "Show \(kind.title)")
         .accessibilityValue(help.isWorking ? "Translating" : "")
     }
 
     private func toggle() {
-        Task { await message.toggle(kind) }
+        Task { await paragraph.toggle(kind) }
     }
 }

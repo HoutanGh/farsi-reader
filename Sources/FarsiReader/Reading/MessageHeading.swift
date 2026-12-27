@@ -1,23 +1,34 @@
 import ReaderCore
 import SwiftUI
 
-/// Who wrote a message, and when, on the side the message starts from.
+/// What stands above a message: who wrote it and when, what it replies to and what came with it.
 struct MessageHeading: View {
-    let content: IncomingMessage
-    private var isPersian: Bool { PersianText.hasPersian(content.text) }
+    let message: MessageModel
+    let showsAuthor: Bool
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let name = content.authorName {
-                Text(name)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
+        let content = message.message.content
+        VStack(alignment: .leading, spacing: 6) {
+            if showsAuthor {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let name = content.authorName {
+                        Text(theme.label(name, weight: .semibold))
+                            .foregroundStyle(theme.ink)
+                            .lineLimit(1)
+                    }
+                    Text(content.date, format: .dateTime.hour().minute())
+                }
             }
-            Text(content.date, format: .dateTime.hour().minute())
-                .foregroundStyle(.secondary)
+            if let original = message.original { ReplyQuote(original: original) }
+            if let attachment = content.attachment {
+                Label(attachment, systemImage: "paperclip")
+            }
         }
-        .font(.callout)
+        .font(theme.label)
+        .foregroundStyle(theme.quietInk)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.layoutDirection, isPersian ? .rightToLeft : .leftToRight)
+        // Starts from the middle of the window, as the Persian does.
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }

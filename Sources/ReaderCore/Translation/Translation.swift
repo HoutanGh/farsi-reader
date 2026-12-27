@@ -1,6 +1,6 @@
 import Foundation
 
-/// One saved version of the Pinglish or English for a message. Earlier versions are kept.
+/// One saved version of the Pinglish or English for a paragraph of a message. Earlier versions are kept.
 public struct Translation: Identifiable, Hashable, Sendable {
     public enum Maker: String, Sendable {
         /// Made when the reader asked to see it.
@@ -11,12 +11,16 @@ public struct Translation: Identifiable, Hashable, Sendable {
         case chat
     }
 
-    public let id: Int64
+    public internal(set) var id: Int64
     public var messageID: Int64
     public var kind: HelpKind
-    /// The message's text at the time. If the message has since been edited, this version is out of date.
+    /// The Persian it was made from. This is what ties it to a paragraph, so when a message is edited,
+    /// the paragraphs that didn't change keep their translations.
     public var sourceText: String
-    public var paragraphs: [ParagraphHelp]
+    /// English, or Pinglish with the original punctuation.
+    public var text: String
+    /// Pinglish only: one reading for each Persian word, in order.
+    public var readings: [Reading]?
     public var maker: Maker
     public var model: String?
     /// What the reader said was wrong.

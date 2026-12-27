@@ -36,6 +36,24 @@ public enum PersianText {
             || (scalar.isASCII && scalar.properties.isAlphabetic)
     }
 
+    /// The stretches of `text` in Persian script, with the spaces inside them, so that they can be
+    /// given their own font.
+    public static func persianRuns(in text: String) -> [Range<String.Index>] {
+        text.unicodeScalars.split { !isInPersianScript($0) && $0 != " " && !isJoiner($0) }.compactMap { run in
+            guard let first = run.firstIndex(where: isInPersianScript), let last = run.lastIndex(where: isInPersianScript)
+            else { return nil }
+            return first..<run.index(after: last)
+        }
+    }
+
+    /// Letters, digits, vowel marks and punctuation.
+    private static func isInPersianScript(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x0600...0x06FF, 0x0750...0x077F, 0xFB50...0xFDFF, 0xFE70...0xFEFC: true
+        default: false
+        }
+    }
+
     /// The same word however it was typed: Arabic or Persian letters, with or without half-spaces.
     public static func normalised(_ word: some StringProtocol) -> String {
         var result = String.UnicodeScalarView()

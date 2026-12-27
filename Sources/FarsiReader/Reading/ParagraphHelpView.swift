@@ -1,16 +1,22 @@
 import ReaderCore
 import SwiftUI
 
-/// Whatever help is open for one paragraph.
+/// The help for one paragraph: its buttons, and under them whatever is open.
 struct ParagraphHelpView: View {
-    let paragraph: Paragraph
-    let message: MessageModel
+    let paragraph: ParagraphModel
 
     var body: some View {
-        ForEach(HelpKind.allCases, id: \.self) { kind in
-            let help = message[kind]
-            if help.isShown, let text = help.paragraphs[paragraph.id] {
-                HelpText(kind: kind, help: text, paragraph: paragraph)
+        Column(spacing: 10) {
+            HelpButtons(paragraph: paragraph)
+            ForEach(HelpKind.allCases.filter { paragraph[$0].isShown }, id: \.self) { kind in
+                let help = paragraph[kind]
+                if let text = help.text {
+                    HelpText(kind: kind, help: text, paragraph: paragraph.paragraph)
+                }
+                if let problem = help.problem {
+                    ProblemLabel(problem: problem) { Task { await paragraph.show(kind) } }
+                }
+                CorrectionLabel(kind: kind, paragraph: paragraph)
             }
         }
     }

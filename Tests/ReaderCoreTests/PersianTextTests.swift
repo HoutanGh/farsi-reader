@@ -29,6 +29,13 @@ struct PersianTextTests {
         #expect(!PersianText.hasPersian("؟"))
     }
 
+    @Test func `finds the Persian in mixed text`() {
+        func runs(_ text: String) -> [String] { PersianText.persianRuns(in: text).map { String(text[$0]) } }
+        #expect(runs("News | خبر روز، ۱۲ (live)") == ["خبر روز، ۱۲"])
+        #expect(runs("ریپ is short for می‌روم.") == ["ریپ", "می‌روم"])
+        #expect(runs("  hello 😂 ").isEmpty)
+    }
+
     @Test func `treats different spellings of a word as the same`() {
         #expect(PersianText.normalised("كتابي") == PersianText.normalised("کتابی"))
         #expect(PersianText.normalised("می‌شود") == PersianText.normalised("میشود"))

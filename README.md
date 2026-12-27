@@ -29,9 +29,10 @@ Only enter these in the app. To sign it out from your phone, open Telegram and g
 ## Use
 
 - Press **+** to pick one of your chats or paste a Telegram link. For the group behind a channel's comments, paste the channel's link and tick the box.
-- Read, then press **Pinglish** or **English** under a message to check yourself. Words with a dotted underline are ones Claude isn't sure how to say.
+- Read the Persian on the left, then press **Pinglish** or **English** beside a paragraph to check yourself. Right-click a message to show either for all of it. Words with a dotted underline are ones Claude isn't sure how to say.
 - If something looks wrong, press **Try Again…** and say why if you know. A second model looks again and explains what it finds.
 - Scroll up for older messages.
+- **Settings** (the gear at the bottom left) changes the theme, and chooses light or dark. The **View** menu changes the text size and shows bots.
 
 You can also open this folder in Claude Code and say what looks wrong. [AGENTS.md](AGENTS.md) tells it how to look up the message and correct it.
 
