@@ -77,6 +77,7 @@ Save each tapped word locally with its pronunciation and original sentence. Coun
 - Build nothing else for the phone yet. Later, translations and saved words could sync through iCloud without a server.
 - Load recent messages first and older ones as the reader scrolls back. Save only what has been loaded.
 - A page is 40 messages in a group and 15 in a channel, whose posts are longer. All the messages loaded are laid out at once, so longer pages make opening a chat slower.
+- Saved messages are never deleted to save space, since a year of them is only tens of megabytes and their translations would go too. What slows the app is having many on screen. When the reader is at the newest message and more than three pages are loaded, the chat goes back to one page. The rest return from the saved library on scrolling up, with any open help still open.
 - While the sidebar slides, the text keeps its width, and is wrapped again once it stops. Wrapping it at every step made the slide stutter.
 - The app and the `farsi` tool share one saved library, so a correction made with the tool appears in the open app.
 

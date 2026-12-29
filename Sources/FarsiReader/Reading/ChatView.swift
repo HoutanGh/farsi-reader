@@ -104,6 +104,11 @@ struct ChatView: View {
             .onChange(of: needsOlder, initial: true) {
                 if needsOlder { Task { await chat.loadOlder(showingBots: showsBots) } }
             }
+            .task(id: isCrowded) {
+                // A moment later, in case the reader is only passing the newest message.
+                guard isCrowded, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                try? chat.letGoOfOlder(showingBots: showsBots)
+            }
             .safeAreaInset(edge: .bottom) {
                 if let problem = chat.problem { SavedOnlyLabel(problem: problem) }
             }
@@ -111,7 +116,13 @@ struct ChatView: View {
     }
 
     private var needsOlder: Bool {
-        hasOpened && isNearTop && !chat.isLoadingOlder && !chat.isRefreshing && !chat.reachesStart && chat.problem == nil
+        hasOpened && isNearTop && !chat.isLoadingOlder && !chat.isRefreshing && !chat.reachesStart
+            && (chat.problem == nil || chat.hasLetGo)
+    }
+
+    /// Whether older messages can go, because the reader is at the newest and there are many.
+    private var isCrowded: Bool {
+        hasOpened && isAtBottom && !chat.isLoadingOlder && !chat.isRefreshing && chat.isCrowded(showingBots: showsBots)
     }
 
     private nonisolated struct ScrollPlace: Equatable {

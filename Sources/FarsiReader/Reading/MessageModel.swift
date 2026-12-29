@@ -35,6 +35,13 @@ final class MessageModel: Identifiable {
         for paragraph in paragraphs { paragraph.reload() }
     }
 
+    /// Whether any help is open or on its way.
+    var hasHelp: Bool {
+        paragraphs.contains { paragraph in
+            HelpKind.allCases.contains { paragraph[$0].isShown || paragraph[$0].isWorking }
+        }
+    }
+
     /// Whether every Persian paragraph has this kind of help open.
     func isShowingAll(_ kind: HelpKind) -> Bool {
         paragraphs.allSatisfy { !$0.paragraph.hasPersian || $0[kind].isShown }

@@ -14,6 +14,9 @@ let package = Package(
         .executableTarget(
             name: "FarsiReader", dependencies: ["ReaderCore", "TelegramSource"],
             swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .testTarget(
+            name: "FarsiReaderTests", dependencies: ["FarsiReader", "ReaderCore"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]),
         .testTarget(name: "ReaderCoreTests", dependencies: ["ReaderCore"]),
         .testTarget(name: "TelegramSourceTests", dependencies: ["TelegramSource"]),
         .target(name: "TelegramSource", dependencies: ["ReaderCore", .product(name: "TDLibKit", package: "TDLibKit")]),
