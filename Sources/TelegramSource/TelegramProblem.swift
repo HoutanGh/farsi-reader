@@ -3,7 +3,7 @@ import TDLibKit
 
 /// What went wrong, in words for the reader.
 public enum TelegramProblem: LocalizedError {
-    case notALink, notJoined, noComments, notAGroup, notSignedIn
+    case notALink, notJoined, noComments, notAGroup, notSignedIn, offline
     case other(String)
 
     public var errorDescription: String? {
@@ -13,6 +13,7 @@ public enum TelegramProblem: LocalizedError {
         case .noComments: "This channel has no comments group."
         case .notAGroup: "That's a person or a bot. Only channels and groups can be added."
         case .notSignedIn: "Sign in to Telegram first."
+        case .offline: "Telegram can't be reached."
         case .other(let message): message
         }
     }

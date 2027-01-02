@@ -102,7 +102,7 @@ final class AppModel {
         await lookForRequestedChats(retryingAll: true)
     }
 
-    /// Called when the reader comes back to the app.
+    /// Called when the reader comes back to the app, and when the connection comes back.
     func catchUp() {
         guard session.step == .signedIn, let openChat else { return }
         Task { await openChat.refresh() }

@@ -123,12 +123,27 @@ public final class TelegramSession {
 
 extension TelegramSession: MessageSource {
     public func messages(in chat: Chat, before number: Int64?, count: Int) async throws -> MessagePage {
-        // An earlier sign-in takes a moment to pick up again after the app opens.
-        while step == .connecting { try await Task.sleep(for: .milliseconds(50)) }
-        guard step == .signedIn else { throw TelegramProblem.notSignedIn }
+        try await waitUntilReady()
         return try await perform {
             try await $0.prepare(chat)
             return try await $0.history(chatID: chat.id, before: number, count: count)
         }
+    }
+
+    public func newerMessages(in chat: Chat, after number: Int64, count: Int) async throws -> NewerPage {
+        try await waitUntilReady()
+        return try await perform {
+            try await $0.prepare(chat)
+            return try await $0.newer(chatID: chat.id, after: number, count: count)
+        }
+    }
+
+    private func waitUntilReady() async throws {
+        // An earlier sign-in takes a moment to pick up again after the app opens.
+        while step == .connecting { try await Task.sleep(for: .milliseconds(50)) }
+        guard step == .signedIn else { throw TelegramProblem.notSignedIn }
+        // Without a connection, Telegram's library would wait for one however long it takes.
+        for _ in 0..<60 where !isOnline { try await Task.sleep(for: .milliseconds(50)) }
+        guard isOnline else { throw TelegramProblem.offline }
     }
 }

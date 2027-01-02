@@ -77,7 +77,9 @@ Save each tapped word locally with its pronunciation and original sentence. Coun
 - Build nothing else for the phone yet. Later, translations and saved words could sync through iCloud without a server.
 - Load recent messages first and older ones as the reader scrolls back. Save only what has been loaded.
 - A page is 40 messages in a group and 15 in a channel, whose posts are longer. All the messages loaded are laid out at once, so longer pages make opening a chat slower.
-- Saved messages are never deleted to save space, since a year of them is only tens of megabytes and their translations would go too. What slows the app is having many on screen. When the reader is at the newest message and more than three pages are loaded, the chat goes back to one page. The rest return from the saved library on scrolling up, with any open help still open.
+- Saved messages are never deleted to save space, since a year of them is only tens of megabytes and their translations would go too. What slows the app is having many on screen: a busy group once reached 1,500, and 1.6 GB of memory.
+- So at most three pages are on screen, wherever the reader is. Scrolling loads a page at one end and lets go of one at the other. At the newest message, new ones appear as they arrive. Further up, they wait below and the text stays still, with a **Newest** button to go straight there. Help left open is still open when a message comes back.
+- Telegram doesn't pass on everything sent while the Mac was asleep, which leaves gaps in what's saved. Each page is asked for again as it's scrolled to, which fills them. Without a connection, the saved messages are shown.
 - While the sidebar slides, the text keeps its width, and is wrapped again once it stops. Wrapping it at every step made the slide stutter.
 - The app and the `farsi` tool share one saved library, so a correction made with the tool appears in the open app.
 

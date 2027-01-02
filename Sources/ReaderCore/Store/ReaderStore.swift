@@ -157,9 +157,11 @@ extension ReaderStore {
         try messages("WHERE chat = ? AND number = ?", [.integer(chatID), .integer(number)]).first
     }
 
-    /// Every saved message from `number` on, oldest first.
-    public func messages(chatID: Int64, from number: Int64) throws -> [Message] {
-        try messages("WHERE chat = ? AND number >= ? ORDER BY number", [.integer(chatID), .integer(number)])
+    /// Every saved message from one number to another, oldest first.
+    public func messages(chatID: Int64, from first: Int64, through last: Int64 = .max) throws -> [Message] {
+        try messages(
+            "WHERE chat = ? AND number BETWEEN ? AND ? ORDER BY number",
+            [.integer(chatID), .integer(first), .integer(last)])
     }
 
     /// The last `limit` messages before `number`, or the newest ones, oldest first.

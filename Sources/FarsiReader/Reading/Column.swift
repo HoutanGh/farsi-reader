@@ -27,7 +27,8 @@ struct Column: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let sizes = sizes(width: bounds.width, subviews: subviews, cache: &cache)
-        places?.record(heights: sizes.map { $0.height + spacing }, width: bounds.width)
+        places?.record(
+            zip(subviews, sizes).map { .init(id: $0[RowID.self], height: $1.height + spacing) }, width: bounds.width)
         var y = bounds.minY
         for (subview, size) in zip(subviews, sizes) {
             let spare = bounds.width - size.width
@@ -45,6 +46,11 @@ struct Column: Layout {
         cache[width] = sizes
         return sizes
     }
+}
+
+/// Which message a row of a `Column` is, for finding it again in `RowPlaces`.
+nonisolated struct RowID: LayoutValueKey {
+    static let defaultValue: Int64? = nil
 }
 
 extension ProposedViewSize {

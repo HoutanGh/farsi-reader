@@ -26,6 +26,15 @@ struct DemoSource: MessageSource {
             messages: Array(page), lowestNumber: page.first?.number, reachesStart: page.first?.number == all.first?.number)
     }
 
+    func newerMessages(in chat: Chat, after number: Int64, count: Int) async throws -> NewerPage {
+        try await Task.sleep(for: .milliseconds(400))
+        let all = chat.id == Self.group.id ? Self.groupMessages : Self.channelMessages
+        let page = all.filter { $0.number > number }.prefix(count)
+        return NewerPage(
+            messages: Array(page), highestNumber: page.last?.number,
+            reachesNewest: page.last.map { $0.number == all.last?.number } ?? true)
+    }
+
     private static let start = Date(timeIntervalSince1970: 1_798_000_000)
 
     private static let groupMessages: [IncomingMessage] = {

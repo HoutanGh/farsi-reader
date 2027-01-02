@@ -11,6 +11,10 @@ struct MainView: View {
             .task(id: model.session.step) {
                 if model.session.step == .signedIn { await model.signedIn() }
             }
+            .onChange(of: model.session.isOnline) {
+                // Telegram doesn't pass on everything that was sent while the Mac was asleep or offline.
+                if model.session.isOnline { model.catchUp() }
+            }
             .alert("Something went wrong", isPresented: $model.hasProblem) {
             } message: {
                 Text(model.problem ?? "")

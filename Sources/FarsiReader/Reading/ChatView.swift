@@ -8,7 +8,10 @@ struct ChatView: View {
     @Environment(\.theme) private var theme
 
     @State private var isNearTop = false
-    @State private var isAtBottom = true
+    @State private var isNearBottom = true
+    @State private var isFarUp = false
+    /// Whether new messages stay in view as they arrive.
+    @State private var isAtNewest = true
     @State private var position = ScrollPosition()
     @State private var slide = SteadyWidth.Slide()
     @State private var places = RowPlaces()
@@ -31,6 +34,7 @@ struct ChatView: View {
             }
             // Narrower than this, a column has no room for its buttons.
             .frame(minWidth: 600)
+            .onChange(of: showsBots, initial: true) { chat.showsBots = showsBots }
             .task { await chat.refresh() }
     }
 
@@ -54,6 +58,7 @@ struct ChatView: View {
                             DebugSnapshot.places[row.id] = $0
                         }
                         #endif
+                        .layoutValue(key: RowID.self, value: row.id)
                     }
                 }
                 .frame(maxWidth: 1160)
@@ -75,26 +80,14 @@ struct ChatView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
-            // At the bottom, new messages stay in view. Elsewhere, opening help pushes down what's below it.
-            .defaultScrollAnchor(isAtBottom ? .bottom : .top, for: .sizeChanges)
-            .onScrollGeometryChange(for: ScrollPlace.self) {
-                // Positions are set from below the title bar, so its height is added.
-                ScrollPlace(offset: $0.contentOffset.y + $0.contentInsets.top, height: $0.contentSize.height)
-            } action: { old, new in
-                // Older messages arriving above mustn't move what's being read.
-                if hasOpened, chat.isLoadingOlder, new.height > old.height {
-                    position.scrollTo(y: old.offset + new.height - old.height)
-                } else if let place = places.newPlace(of: old.offset), hasOpened, !isAtBottom {
-                    // Nor must wrapping the text to a new width.
-                    position.scrollTo(y: place)
-                }
+            // At the newest message, new ones stay in view. Elsewhere, opening help pushes down what's below it.
+            .defaultScrollAnchor(isAtNewest ? .bottom : .top, for: .sizeChanges)
+            .onScrollGeometryChange(for: ScrollPlace.self, of: ScrollPlace.init) { old, new in
+                if hasOpened { scrolled(from: old, to: new) }
             }
             .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY < 800 } action: { isNearTop = $1 }
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.visibleRect.maxY > $0.contentSize.height - 40
-            } action: {
-                isAtBottom = $1
-            }
+            .onScrollGeometryChange(for: Bool.self) { $0.roomBelow < 800 } action: { isNearBottom = $1 }
+            .onScrollGeometryChange(for: Bool.self) { $0.roomBelow > $0.containerSize.height * 2 } action: { isFarUp = $1 }
             .task {
                 // The first layout starts at the top, which mustn't count as scrolling back.
                 position.scrollTo(edge: .bottom)
@@ -102,12 +95,15 @@ struct ChatView: View {
                 hasOpened = true
             }
             .onChange(of: needsOlder, initial: true) {
-                if needsOlder { Task { await chat.loadOlder(showingBots: showsBots) } }
+                if needsOlder { Task { await chat.loadOlder() } }
             }
-            .task(id: isCrowded) {
-                // A moment later, in case the reader is only passing the newest message.
-                guard isCrowded, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-                try? chat.letGoOfOlder(showingBots: showsBots)
+            .onChange(of: needsNewer) {
+                if needsNewer { Task { await chat.loadNewer() } }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if hasOpened, !isAtNewest, chat.hasNewer || isFarUp {
+                    NewestButton(action: goToNewest)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let problem = chat.problem { SavedOnlyLabel(problem: problem) }
@@ -116,18 +112,51 @@ struct ChatView: View {
     }
 
     private var needsOlder: Bool {
-        hasOpened && isNearTop && !chat.isLoadingOlder && !chat.isRefreshing && !chat.reachesStart
-            && (chat.problem == nil || chat.hasLetGo)
+        hasOpened && isNearTop && !isLoading && !chat.reachesStart && (chat.problem == nil || chat.hasOlderSaved)
     }
 
-    /// Whether older messages can go, because the reader is at the newest and there are many.
-    private var isCrowded: Bool {
-        hasOpened && isAtBottom && !chat.isLoadingOlder && !chat.isRefreshing && chat.isCrowded(showingBots: showsBots)
+    private var needsNewer: Bool {
+        hasOpened && isNearBottom && !isLoading && chat.hasNewer
+    }
+
+    private var isLoading: Bool { chat.isLoadingOlder || chat.isLoadingNewer || chat.isRefreshing }
+
+    private func goToNewest() {
+        isAtNewest = true
+        position.scrollTo(edge: .bottom)
+        Task { await chat.goToNewest() }
+    }
+
+    private func scrolled(from old: ScrollPlace, to new: ScrollPlace) {
+        if new.height != old.height || new.window != old.window {
+            // The messages changed, or the window did. Neither may move what's being read.
+            if isAtNewest {
+                position.scrollTo(edge: .bottom)
+            } else if let place = places.newPlace(of: old.offset, oldHeight: old.height, newHeight: new.height),
+                abs(place - new.offset) > 0.5
+            {
+                position.scrollTo(y: place)
+            }
+        } else if new.isAtBottom != isAtNewest, new.isAtBottom || new.offset < old.offset {
+            // The reader scrolled. Only going up leaves the newest message, as this also hears of the
+            // moves made above, and those can take more than one step.
+            isAtNewest = chat.readerIs(atBottom: new.isAtBottom)
+        }
     }
 
     private nonisolated struct ScrollPlace: Equatable {
+        /// Positions are set from below the title bar, so its height is added.
         var offset: Double
         var height: Double
+        var window: Double
+        var isAtBottom: Bool
+
+        init(_ geometry: ScrollGeometry) {
+            offset = geometry.contentOffset.y + geometry.contentInsets.top
+            height = geometry.contentSize.height
+            window = geometry.containerSize.height
+            isAtBottom = geometry.roomBelow < 40
+        }
     }
 
     private struct Row: Identifiable {
@@ -148,4 +177,9 @@ struct ChatView: View {
                 showsAuthor: startsDay || content.authorID == nil || previous?.authorID != content.authorID)
         }
     }
+}
+
+extension ScrollGeometry {
+    /// How much there is below what's in view.
+    fileprivate nonisolated var roomBelow: Double { contentSize.height - visibleRect.maxY }
 }

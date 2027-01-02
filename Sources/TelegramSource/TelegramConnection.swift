@@ -195,6 +195,32 @@ extension TelegramConnection {
         }
     }
 
+    /// The messages straight after `number`. Telegram counts back from the newest, so this asks for a page
+    /// ending `count` further on, and then for whatever is left between that and `number`.
+    func newer(chatID: Int64, after number: Int64, count: Int) async throws -> NewerPage {
+        let count = min(count, 99)
+        var found =
+            try await client.getChatHistory(
+                chatId: chatID, fromMessageId: number, limit: count + 1, offset: -count, onlyLocal: false
+            ).messages ?? []
+        for _ in 0..<12 {
+            guard let lowest = found.map(\.id).min(), lowest > number else { break }
+            let batch =
+                try await client.getChatHistory(
+                    chatId: chatID, fromMessageId: lowest, limit: 100, offset: 0, onlyLocal: false
+                ).messages ?? []
+            let new = batch.filter { $0.id < lowest }
+            guard !new.isEmpty else { break }
+            found += new
+        }
+        let newer = found.filter { $0.id > number }
+        let highest = newer.map(\.id).max()
+        let last = try await client.getChat(chatId: chatID).lastMessage?.id
+        return NewerPage(
+            messages: await read(newer), highestNumber: highest,
+            reachesNewest: highest.map { $0 >= last ?? .max } ?? true)
+    }
+
     func history(chatID: Int64, before number: Int64?, count: Int) async throws -> MessagePage {
         var found: [TDLibKit.Message] = []
         var position = number ?? 0
@@ -215,6 +241,10 @@ extension TelegramConnection {
     }
 
     private func page(_ messages: [TDLibKit.Message], reachesStart: Bool) async -> MessagePage {
+        MessagePage(messages: await read(messages), lowestNumber: messages.map(\.id).min(), reachesStart: reachesStart)
+    }
+
+    private func read(_ messages: [TDLibKit.Message]) async -> [IncomingMessage] {
         var result: [IncomingMessage] = []
         for message in messages {
             guard var read = MessageReader.message(message) else { continue }
@@ -225,7 +255,7 @@ extension TelegramConnection {
             }
             result.append(await named(read))
         }
-        return MessagePage(messages: result, lowestNumber: messages.map(\.id).min(), reachesStart: reachesStart)
+        return result
     }
 
     /// Adds who wrote a message, which Telegram gives separately.
